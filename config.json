@@ -3,6 +3,7 @@
   "descripcion": "Humor animado de todos los días: las historias de Cesarito (en español) y de Max (in English), organizadas por temporada y temática.",
   "urlSitio": "https://cesarjulio.github.io/",
   "dominio": "",
+  "analytics": "G-94YYZC7B83",
   "perfiles": [
     {
       "id": "es",
@@ -14,11 +15,26 @@
       "acento": "#f5b335",
       "fondo": "#0b1619",
       "tematicas": [
-        { "titulo": "Diciembre 2026", "playlistId": "PLSA41MkU0Ne0" },
-        { "titulo": "Descuidos", "playlistId": "PLbpfXmSZlzdc" },
-        { "titulo": "Cesarito y Liz", "playlistId": "PLMoQ62c48Hwg" },
-        { "titulo": "El salón del profe Cesarito", "playlistId": "PLZmCZd6neb0I" },
-        { "titulo": "Cesarito y la IA", "playlistId": "PLTBycanGtngw" }
+        {
+          "titulo": "Diciembre 2026",
+          "playlistId": "PLSA41MkU0Ne0"
+        },
+        {
+          "titulo": "Descuidos",
+          "playlistId": "PLbpfXmSZlzdc"
+        },
+        {
+          "titulo": "Cesarito y Liz",
+          "playlistId": "PLMoQ62c48Hwg"
+        },
+        {
+          "titulo": "El salón del profe Cesarito",
+          "playlistId": "PLZmCZd6neb0I"
+        },
+        {
+          "titulo": "Cesarito y la IA",
+          "playlistId": "PLTBycanGtngw"
+        }
       ]
     },
     {
@@ -31,7 +47,10 @@
       "acento": "#ffd21f",
       "fondo": "#0a1220",
       "tematicas": [
-        { "titulo": "Latest episodes", "channelId": "UC0Smt_0RJwoUaO7rRdkG6WA" }
+        {
+          "titulo": "Latest episodes",
+          "channelId": "UC0Smt_0RJwoUaO7rRdkG6WA"
+        }
       ]
     }
   ]

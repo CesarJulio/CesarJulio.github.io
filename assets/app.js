@@ -25,6 +25,46 @@
     fetch("data/videos.json", { cache: "no-cache" }).then((r) => r.json()),
   ]);
 
+  // ---------- Google Analytics con aviso de cookies ----------
+  // Modo de consentimiento: no se guardan cookies hasta que el visitante acepta.
+  const AVISO = {
+    es: { txt: "Usamos cookies de Google Analytics para saber cuántas personas nos visitan y desde dónde.", si: "Aceptar", no: "Rechazar" },
+    en: { txt: "We use Google Analytics cookies to learn how many people visit and where they're from.", si: "Accept", no: "Decline" },
+  };
+  const leer = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const guardar = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+  window.dataLayer = window.dataLayer || [];
+  window.gtag = function () { dataLayer.push(arguments); };
+  const medir = (nombre, datos) => config.analytics && gtag("event", nombre, datos);
+  if (config.analytics) {
+    const ok = leer("cookies") === "si";
+    gtag("consent", "default", { analytics_storage: ok ? "granted" : "denied", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" });
+    gtag("js", new Date());
+    gtag("config", config.analytics);
+    const s = document.createElement("script");
+    s.async = true; s.src = "https://www.googletagmanager.com/gtag/js?id=" + config.analytics;
+    document.head.appendChild(s);
+  }
+  function aviso(lang) {
+    if (!config.analytics || leer("cookies")) return;
+    const t = AVISO[lang] || AVISO.es;
+    let a = $("#aviso");
+    if (!a) {
+      a = document.createElement("div"); a.id = "aviso"; a.className = "aviso"; a.setAttribute("role", "region");
+      document.body.appendChild(a);
+      a.addEventListener("click", (e) => {
+        const b = e.target.closest("button"); if (!b) return;
+        const si = b.dataset.r === "si";
+        guardar("cookies", si ? "si" : "no");
+        if (si) gtag("consent", "update", { analytics_storage: "granted" });
+        a.remove();
+      });
+    }
+    a.setAttribute("aria-label", "Cookies");
+    a.innerHTML = `<p>🍪 ${t.txt}</p><div><button data-r="no">${t.no}</button><button data-r="si" class="aviso__si">${t.si}</button></div>`;
+  }
+  aviso((navigator.language || "es").startsWith("es") ? "es" : "en");
+
   // ---------- Pantalla de perfiles ----------
   $("#lista-perfiles").innerHTML = config.perfiles.map((p) => `
     <a class="perfil" href="#${p.id}" style="--c:${p.acento}">
@@ -46,6 +86,7 @@
   let perfil = null;
   function mostrar(p) {
     perfil = p;
+    aviso(p.lang);
     const t = TXT[p.lang] || TXT.es;
     const filas = (datos.perfiles[p.id] || []).filter((f) => f.videos.length);
     document.documentElement.lang = p.lang;
@@ -102,7 +143,11 @@
     const [id] = location.hash.slice(1).split("/");
     const p = config.perfiles.find((x) => x.id === id);
     if (!p) { $("#app").hidden = true; $("#perfiles").hidden = false; document.body.style.removeProperty("--fondo"); scrollTo(0, 0); return; }
-    if (perfil !== p) { mostrar(p); scrollTo(0, 0); }
+    if (perfil !== p) {
+      mostrar(p); scrollTo(0, 0);
+      medir("elegir_perfil", { perfil: p.nombre });
+      if (config.analytics) gtag("event", "page_view", { page_title: p.nombre, page_location: location.href });
+    }
     const fila = location.hash.includes("/") && document.getElementById(location.hash.slice(1));
     if (fila) fila.scrollIntoView({ behavior: "smooth" });
   }
@@ -133,6 +178,8 @@
     $("#visor-yt").textContent = t.abrir + " ↗";
     $("#visor-yt").href = `https://www.youtube.com/shorts/${b.dataset.id}`;
     visor.showModal();
+    medir("reproducir_video", { video_id: b.dataset.id, video_title: b.dataset.titulo, perfil: perfil?.nombre,
+      fila: b.closest(".fila")?.querySelector(".fila__titulo")?.firstChild?.textContent.trim() || (b.closest(".portada") ? "Portada" : "Búsqueda") });
   });
   $("#cerrar").onclick = () => visor.close();
   visor.addEventListener("click", (e) => { if (e.target === visor) visor.close(); });

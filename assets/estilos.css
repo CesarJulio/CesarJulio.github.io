@@ -97,7 +97,17 @@ button{font:inherit;color:inherit}
 .pie{padding:2.5rem var(--lado) 3rem;color:var(--suave);font-size:.85rem;border-top:1px solid rgba(255,255,255,.08);display:flex;gap:1.5rem;flex-wrap:wrap;align-items:center}
 .pie a{color:var(--texto)}.pie span{margin-left:auto}
 
+/* ---------- Aviso de cookies ---------- */
+.aviso{position:fixed;z-index:50;left:1rem;bottom:1rem;max-width:420px;display:flex;flex-direction:column;gap:.8rem;padding:1rem 1.1rem;border-radius:12px;
+  background:rgba(12,18,20,.92);backdrop-filter:blur(12px);border:1px solid rgba(255,255,255,.12);box-shadow:0 20px 50px -10px rgba(0,0,0,.7);font-size:.85rem;color:#d9dcdc;animation:sube .4s ease}
+.aviso p{margin:0}
+.aviso div{display:flex;gap:.5rem;justify-content:flex-end}
+.aviso button{border:1px solid rgba(255,255,255,.25);background:none;border-radius:6px;padding:.45rem 1rem;cursor:pointer;font-weight:600;font-size:.85rem}
+.aviso .aviso__si{background:var(--acento);border-color:var(--acento);color:#000}
+@keyframes sube{from{opacity:0;transform:translateY(12px)}}
+
 @media (max-width:820px){
+  .aviso{left:.6rem;right:.6rem;bottom:.6rem;max-width:none}
   .barra{gap:1rem}.barra__nav{display:none}
   .logo{font-size:1.8rem}
   .buscar input{width:6.5rem}
