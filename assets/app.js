@@ -59,7 +59,7 @@
     $("#cambiar-img").src = p.avatar || ""; $("#cambiar-txt").textContent = t.cambiar;
 
     // Portada: el video más reciente del canal.
-    const ultimo = filas.flatMap((f) => f.videos).sort((a, b) => b.fecha.localeCompare(a.fecha))[0];
+    const ultimo = filas.flatMap((f) => f.videos).sort((a, b) => (b.hora || b.fecha).localeCompare(a.hora || a.fecha))[0];
     if (ultimo) {
       const [ante, titulo] = partes(ultimo.titulo);
       $("#portada").innerHTML = `

@@ -21,6 +21,7 @@ async function porRss(t) {
   return [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].map(([, e]) => ({
     id: e.match(/<yt:videoId>(.*?)<\/yt:videoId>/)[1],
     titulo: dec(e.match(/<title>(.*?)<\/title>/)[1]),
+    hora: e.match(/<published>(.*?)<\/published>/)[1],
     fecha: e.match(/<published>(.*?)<\/published>/)[1].slice(0, 10),
     desc: corto(dec((e.match(/<media:description>([\s\S]*?)<\/media:description>/) || [, ""])[1])),
   }));
@@ -38,7 +39,7 @@ async function porApi(t) {
     for (const it of r.items) {
       if (!it.contentDetails.videoPublishedAt) continue; // privados o eliminados
       videos.push({ id: it.contentDetails.videoId, titulo: it.snippet.title,
-        fecha: it.contentDetails.videoPublishedAt.slice(0, 10), desc: corto(it.snippet.description) });
+        hora: it.contentDetails.videoPublishedAt, fecha: it.contentDetails.videoPublishedAt.slice(0, 10), desc: corto(it.snippet.description) });
     }
     pagina = r.nextPageToken;
   } while (pagina);
@@ -53,7 +54,8 @@ for (const p of config.perfiles) {
     let videos;
     try {
       videos = clave ? await porApi(t) : await porRss(t);
-      videos.sort((a, b) => b.fecha.localeCompare(a.fecha));
+      // De lo más nuevo a lo más viejo, por fecha y hora exactas de publicación.
+      videos.sort((a, b) => (b.hora || b.fecha).localeCompare(a.hora || a.fecha));
       console.log(`✓ ${p.nombre} / ${t.titulo}: ${videos.length} videos`);
     } catch (e) {
       // Si YouTube falla, se conservan los videos de la última vez.
