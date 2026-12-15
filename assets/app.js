@@ -56,7 +56,11 @@
         const b = e.target.closest("button"); if (!b) return;
         const si = b.dataset.r === "si";
         guardar("cookies", si ? "si" : "no");
-        if (si) gtag("consent", "update", { analytics_storage: "granted" });
+        if (si) {
+          gtag("consent", "update", { analytics_storage: "granted" });
+          // Cuenta la visita actual ahora que hay permiso.
+          gtag("event", "page_view", { page_title: perfil ? perfil.nombre : document.title, page_location: location.href });
+        }
         a.remove();
       });
     }
@@ -178,7 +182,8 @@
     $("#visor-yt").textContent = t.abrir + " ↗";
     $("#visor-yt").href = `https://www.youtube.com/shorts/${b.dataset.id}`;
     visor.showModal();
-    medir("reproducir_video", { video_id: b.dataset.id, video_title: b.dataset.titulo, perfil: perfil?.nombre,
+    medir("reproducir_video", { video_id: b.dataset.id, video_title: b.dataset.titulo, video_provider: "youtube",
+      video_url: `https://www.youtube.com/shorts/${b.dataset.id}`, perfil: perfil?.nombre,
       fila: b.closest(".fila")?.querySelector(".fila__titulo")?.firstChild?.textContent.trim() || (b.closest(".portada") ? "Portada" : "Búsqueda") });
   });
   $("#cerrar").onclick = () => visor.close();
