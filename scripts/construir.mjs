@@ -5,7 +5,10 @@ import { readFile, writeFile, mkdir, cp, rm } from "node:fs/promises";
 
 const config = JSON.parse(await readFile("config.json", "utf8"));
 const clave = process.env.YT_API_KEY;
-const corto = (t = "") => t.replace(/\s+/g, " ").trim().slice(0, 220);
+const corto = (t = "") => {
+  t = t.replace(/\s+/g, " ").trim();
+  return t.length <= 200 ? t : t.slice(0, 200).replace(/\s+\S*$/, "") + "…";
+};
 const dec = (t) => t.replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
   .replace(/&quot;/g, '"').replace(/&#39;/g, "'");
 
