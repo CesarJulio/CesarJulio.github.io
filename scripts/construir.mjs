@@ -72,12 +72,16 @@ await cp("assets", "_site/assets", { recursive: true });
 await cp("config.json", "_site/data/config.json");
 await writeFile("_site/data/videos.json", JSON.stringify(datos));
 
+// Versión por publicación: obliga al navegador a bajar el CSS y JS nuevos (evita la caché vieja).
+const version = Date.now().toString(36);
 let url = config.dominio ? `https://${config.dominio}/` : config.urlSitio;
 if (!url.endsWith("/")) url += "/";
 const html = (await readFile("index.html", "utf8"))
   .replaceAll("{{NOMBRE}}", config.nombre)
   .replaceAll("{{DESCRIPCION}}", config.descripcion)
-  .replaceAll("{{URL_SITIO}}", url);
+  .replaceAll("{{URL_SITIO}}", url)
+  .replace("assets/estilos.css", `assets/estilos.css?v=${version}`)
+  .replace("assets/app.js", `assets/app.js?v=${version}`);
 await writeFile("_site/index.html", html);
 if (config.dominio) await writeFile("_site/CNAME", config.dominio + "\n");
 console.log("Sitio listo en _site/ →", url);
