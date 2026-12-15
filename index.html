@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{NOMBRE}}</title>
+  <meta name="description" content="{{DESCRIPCION}}">
+  <link rel="canonical" href="{{URL_SITIO}}">
+
+  <!-- Vista previa al compartir (WhatsApp, Facebook, LinkedIn, X) -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="{{NOMBRE}}">
+  <meta property="og:title" content="{{NOMBRE}}">
+  <meta property="og:description" content="{{DESCRIPCION}}">
+  <meta property="og:url" content="{{URL_SITIO}}">
+  <meta property="og:image" content="{{URL_SITIO}}assets/og-image.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="{{NOMBRE}}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{NOMBRE}}">
+  <meta name="twitter:description" content="{{DESCRIPCION}}">
+  <meta name="twitter:image" content="{{URL_SITIO}}assets/og-image.png">
+
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <meta name="theme-color" content="#0b1619">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/estilos.css">
+</head>
+<body>
+  <!-- Pantalla de perfiles -->
+  <section class="perfiles" id="perfiles" aria-label="Elige un canal">
+    <h1 class="perfiles__titulo">¿Qué vemos hoy? <span>What are we watching?</span></h1>
+    <div class="perfiles__lista" id="lista-perfiles"></div>
+  </section>
+
+  <!-- Aplicación -->
+  <div class="app" id="app" hidden>
+    <header class="barra" id="barra">
+      <a class="logo" href="#" id="logo"></a>
+      <nav class="barra__nav" id="nav"></nav>
+      <div class="barra__der">
+        <label class="buscar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="buscar" type="search" autocomplete="off">
+        </label>
+        <button class="cambiar" id="cambiar"><img id="cambiar-img" alt=""><span id="cambiar-txt"></span></button>
+      </div>
+    </header>
+
+    <main>
+      <section class="portada" id="portada"></section>
+      <div class="filas" id="filas"></div>
+      <section class="resultados" id="resultados" hidden></section>
+    </main>
+
+    <footer class="pie" id="pie"></footer>
+  </div>
+
+  <dialog class="visor" id="visor">
+    <button class="visor__cerrar" id="cerrar" aria-label="Cerrar">✕</button>
+    <div class="visor__marco"><iframe id="marco" title="Video" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe></div>
+    <p class="visor__titulo" id="visor-titulo"></p>
+    <a class="visor__yt" id="visor-yt" target="_blank" rel="noopener"></a>
+  </dialog>
+
+  <script src="assets/app.js" defer></script>
+</body>
+</html>

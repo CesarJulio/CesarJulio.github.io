@@ -1,0 +1,38 @@
+{
+  "nombre": "Cesarito & Solo Max",
+  "descripcion": "Humor animado de todos los días: las historias de Cesarito (en español) y de Max (in English), organizadas por temporada y temática.",
+  "urlSitio": "https://cesarjulio.github.io/",
+  "dominio": "",
+  "perfiles": [
+    {
+      "id": "es",
+      "nombre": "Cesarito",
+      "idioma": "Español",
+      "lang": "es",
+      "canalUrl": "https://www.youtube.com/@cesaritocol",
+      "avatar": "https://yt3.googleusercontent.com/yOH4bU1CBvVq6IjjXfqs407exz5RAd0kxFziRQ3dzfann6pgTeNVUZDJu2BFeJmvS9aQ5CKibQ=s300-c-k-c0x00ffffff-no-rj",
+      "acento": "#f5b335",
+      "fondo": "#0b1619",
+      "tematicas": [
+        { "titulo": "Diciembre 2026", "playlistId": "PLSA41MkU0Ne0" },
+        { "titulo": "Descuidos", "playlistId": "PLbpfXmSZlzdc" },
+        { "titulo": "Cesarito y Liz", "playlistId": "PLMoQ62c48Hwg" },
+        { "titulo": "El salón del profe Cesarito", "playlistId": "PLZmCZd6neb0I" },
+        { "titulo": "Cesarito y la IA", "playlistId": "PLTBycanGtngw" }
+      ]
+    },
+    {
+      "id": "en",
+      "nombre": "Solo Max",
+      "idioma": "English",
+      "lang": "en",
+      "canalUrl": "https://www.youtube.com/@SoloMaxToons",
+      "avatar": "https://yt3.googleusercontent.com/VSsBjyZ5MZAvQoF27rMbL81gc4jJhkja0XBP2Kr6zHNLVApRNMD_FSsRWR96ggSGEzGwrCLP9CM=s300-c-k-c0x00ffffff-no-rj",
+      "acento": "#ffd21f",
+      "fondo": "#0a1220",
+      "tematicas": [
+        { "titulo": "Latest episodes", "channelId": "UC0Smt_0RJwoUaO7rRdkG6WA" }
+      ]
+    }
+  ]
+}
