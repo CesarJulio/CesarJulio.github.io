@@ -11,10 +11,21 @@
 // (imprime un mensaje de ejemplo en vez de consultar Google y Telegram)
 
 import { createSign } from "node:crypto";
+import { readFileSync } from "node:fs";
 
 const ZONA = "America/Bogota";
 const SITIO = "cesarjulio.github.io";
 const PRUEBA = process.argv.includes("--prueba");
+
+// La propiedad de GA4 también mide otro sitio (el blog), así que filtramos:
+// - informes normales: por dominio (hostName)
+// - tiempo real (no tiene dominio): por los títulos de página que envía este sitio
+const config = JSON.parse(readFileSync(new URL("../config.json", import.meta.url), "utf8"));
+const TITULOS = [config.nombre, ...config.perfiles.map((p) => p.nombre)];
+const SOLO_SITIO = { filter: { fieldName: "hostName", stringFilter: { value: SITIO } } };
+const SOLO_SITIO_VIVO = { filter: { fieldName: "unifiedScreenName", inListFilter: { values: TITULOS } } };
+const y = (...f) => ({ andGroup: { expressions: [SOLO_SITIO, ...f] } });
+const evento = (nombre) => ({ filter: { fieldName: "eventName", stringFilter: { value: nombre } } });
 
 // ---------- Google: token de acceso con la cuenta de servicio ----------
 const b64url = (x) => Buffer.from(x).toString("base64url");
@@ -78,6 +89,7 @@ async function obtenerDatos(ga, incluirAyer) {
     const [r] = await ga("runReport", {
       dateRanges: dia(fecha),
       metrics: [{ name: "sessions" }, { name: "activeUsers" }, { name: "screenPageViews" }],
+      dimensionFilter: SOLO_SITIO,
     });
     return { visitas: r?.m[0] || 0, personas: r?.m[1] || 0, paginas: r?.m[2] || 0 };
   };
@@ -86,6 +98,7 @@ async function obtenerDatos(ga, incluirAyer) {
       dateRanges: dia(fecha),
       dimensions: [{ name: dim }],
       metrics: [{ name: "activeUsers" }],
+      dimensionFilter: SOLO_SITIO,
       limit: 20,
     }));
   // Eventos con parámetro propio: necesitan la "dimensión personalizada" creada en GA4.
@@ -95,7 +108,7 @@ async function obtenerDatos(ga, incluirAyer) {
         dateRanges: dia("today"),
         dimensions: [{ name: `customEvent:${param}` }],
         metrics: [{ name: "eventCount" }],
-        dimensionFilter: { filter: { fieldName: "eventName", stringFilter: { value: param === "perfil" ? "elegir_perfil" : "reproducir_video" } } },
+        dimensionFilter: y(evento(param === "perfil" ? "elegir_perfil" : "reproducir_video")),
         limit: 20,
       }), 3);
     } catch (e) {
@@ -107,6 +120,7 @@ async function obtenerDatos(ga, incluirAyer) {
   const vivo = await ga("runRealtimeReport", {
     dimensions: [{ name: "country" }],
     metrics: [{ name: "activeUsers" }],
+    dimensionFilter: SOLO_SITIO_VIVO,
   });
 
   return {
@@ -119,7 +133,7 @@ async function obtenerDatos(ga, incluirAyer) {
     reproducciones: total(await ga("runReport", {
       dateRanges: dia("today"),
       metrics: [{ name: "eventCount" }],
-      dimensionFilter: { filter: { fieldName: "eventName", stringFilter: { value: "reproducir_video" } } },
+      dimensionFilter: y(evento("reproducir_video")),
     })),
     ayer: incluirAyer ? { ...(await resumenDia("yesterday")), paises: await porDimension("country", "yesterday") } : null,
   };
