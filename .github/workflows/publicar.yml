@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: "0 10 * * *"   # todos los días: recoge los videos nuevos
+    - cron: "23 10 * * *"   # todos los días: recoge los videos nuevos
   workflow_dispatch:        # botón "Run workflow" para actualizar al momento
 
 permissions:
