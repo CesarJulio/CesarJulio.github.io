@@ -4,8 +4,8 @@ on:
   schedule:
     # Cada 3 horas de 7:00 a. m. a 10:00 p. m. hora de Colombia (UTC-5).
     # GitHub usa hora UTC: 12,15,18,21,0,3 UTC = 7, 10, 13, 16, 19, 22 en Bogotá.
-    # GitHub puede retrasar el envío entre 5 y 30 minutos.
-    - cron: "0 0,3,12,15,18,21 * * *"
+    # Minuto 17 y no en punto: a la hora en punto GitHub se satura y retrasa o salta envíos.
+    - cron: "17 0,3,12,15,18,21 * * *"
   workflow_dispatch:        # botón "Run workflow" para recibir un resumen al momento
     inputs:
       detalle:

@@ -411,7 +411,10 @@ async function enviarTelegram(token, chatId, texto) {
 // ---------- Principal ----------
 const ahora = new Date();
 const horaLocal = Number(ahora.toLocaleString("en-US", { timeZone: ZONA, hour: "numeric", hour12: false }));
-const incluirAyer = horaLocal < 9; // el primer mensaje del día trae el resumen de ayer
+const hoyLocal = ahora.toLocaleDateString("en-CA", { timeZone: ZONA });
+// El primer mensaje del día (desde las 6 a. m.) trae el resumen de ayer y el detalle de YouTube,
+// aunque GitHub lo envíe tarde. Se anota en .estado para no repetirlo.
+const incluirAyer = horaLocal >= 6 && leerEstado().detalleDia !== hoyLocal;
 
 if (PRUEBA) {
   const ejemplo = {
@@ -450,5 +453,6 @@ if (PRUEBA) {
     catch (e) { console.error("No se pudo leer YouTube:", e.message); }
   }
   await enviarTelegram(process.env.TELEGRAM_TOKEN.trim(), process.env.TELEGRAM_CHAT_ID.trim(), armarMensaje(datos, ahora));
+  if (incluirAyer) { const e = leerEstado(); e.detalleDia = hoyLocal; guardarEstado(e); }
   console.log("Resumen enviado a Telegram.");
 }
