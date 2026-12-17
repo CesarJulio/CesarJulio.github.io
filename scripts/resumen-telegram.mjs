@@ -193,6 +193,19 @@ async function yt(ruta, params) {
   return j.items || [];
 }
 
+async function ytCompleto(ruta, params) {
+  const q = new URLSearchParams({ ...params, key: process.env.YT_API_KEY.trim() });
+  const r = await fetch(`https://www.googleapis.com/youtube/v3/${ruta}?${q}`);
+  const j = await r.json();
+  if (!r.ok) throw new Error("YouTube: " + (j.error?.message || r.statusText));
+  return j;
+}
+// "PT1M5S" → 65
+const segundos = (d) => {
+  const m = /P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(d || "") || [];
+  return (+m[1] || 0) * 86400 + (+m[2] || 0) * 3600 + (+m[3] || 0) * 60 + (+m[4] || 0);
+};
+
 async function obtenerYouTube(conDetalle) {
   const estado = leerEstado();
   estado.ultimo ||= {}; estado.dia ||= {};
@@ -215,10 +228,30 @@ async function obtenerYouTube(conDetalle) {
       recientes: [],
     };
     if (conDetalle) {
-      const items = await yt("playlistItems", { part: "contentDetails", playlistId: "UU" + c.id.slice(2), maxResults: 3 });
-      const ids = items.map((i) => i.contentDetails.videoId).join(",");
-      if (ids) canal.recientes = (await yt("videos", { part: "snippet,statistics", id: ids }))
+      // Videos de los últimos 90 días (para la monetización) y los 3 más recientes.
+      const limite = Date.now() - 90 * 864e5;
+      const ids = [];
+      let pagina;
+      for (let i = 0; i < 4; i++) {
+        const r = await ytCompleto("playlistItems", { part: "contentDetails", playlistId: "UU" + c.id.slice(2), maxResults: 50, ...(pagina && { pageToken: pagina }) });
+        const items = r.items || [];
+        for (const it of items) if (Date.parse(it.contentDetails.videoPublishedAt) >= limite || ids.length < 3) ids.push(it.contentDetails.videoId);
+        pagina = r.nextPageToken;
+        if (!pagina || items.some((it) => Date.parse(it.contentDetails.videoPublishedAt) < limite)) break;
+      }
+      const videos = [];
+      for (let i = 0; i < ids.length; i += 50)
+        videos.push(...await yt("videos", { part: "snippet,statistics,contentDetails", id: ids.slice(i, i + 50).join(",") }));
+      videos.sort((a, b) => Date.parse(b.snippet.publishedAt) - Date.parse(a.snippet.publishedAt));
+      canal.recientes = videos.slice(0, 3)
         .map((v) => [v.snippet.title, Number(v.statistics.viewCount || 0), v.snippet.publishedAt]);
+      const en90 = videos.filter((v) => Date.parse(v.snippet.publishedAt) >= limite);
+      canal.meta = {
+        videos90: en90.length,
+        // Aproximado: vistas totales de los Shorts (≤ 3 min) publicados en 90 días.
+        vistasShorts90: en90.filter((v) => segundos(v.contentDetails.duration) <= 180)
+          .reduce((t, v) => t + Number(v.statistics.viewCount || 0), 0),
+      };
       estado.dia[c.id] = ahora;
     }
     estado.ultimo[c.id] = ahora;
@@ -240,6 +273,14 @@ const fechaCorta = (iso) => {
   const hora = d.toLocaleTimeString("es-CO", { timeZone: ZONA, hour: "numeric", minute: "2-digit", hour12: true });
   return `${dia}, ${hora}`;
 };
+// Barra de 10 cuadritos: 🟩🟩⬜⬜…
+const barra = (v, meta) => {
+  const n = Math.max(0, Math.min(10, Math.floor((v / meta) * 10)));
+  if (v >= meta) return "✅";
+  const pct = (v / meta) * 100;
+  return "🟩".repeat(n) + "⬜".repeat(10 - n) + ` ${pct < 1 ? pct.toLocaleString("es-CO", { maximumFractionDigits: 2 }) : Math.floor(pct)} %`;
+};
+const corto = (n) => (n >= 1e6 ? `${(n / 1e6).toLocaleString("es-CO", { maximumFractionDigits: 1 })} M` : n >= 1e3 ? `${(n / 1e3).toLocaleString("es-CO", { maximumFractionDigits: 1 })} K` : String(n));
 const signo = (n) => `${n >= 0 ? "+" : ""}${num(n)}`;
 const mas = (n) => (n === null || n === undefined ? "" : ` (${signo(n)})`);
 
@@ -275,6 +316,12 @@ function armarMensaje(d, fecha) {
     for (const c of d.youtube) {
       l.push(`${esc(c.nombre)}: ${num(c.subs)} suscriptores${mas(c.dSubs)} · ${num(c.vistas)} vistas${mas(c.dVistas)}`);
       if (c.d24Vistas !== null) l.push(`     En 24 h: ${signo(c.d24Subs)} suscriptores · ${signo(c.d24Vistas)} vistas`);
+      if (c.meta) {
+        l.push(`     💰 <b>Camino a la monetización</b>`);
+        l.push(`     👥 ${barra(c.subs, 500)} ${num(c.subs)}/500 suscriptores`);
+        l.push(`     🎬 ${barra(c.meta.videos90, 3)} ${c.meta.videos90}/3 videos en 90 días`);
+        l.push(`     📱 ${barra(c.meta.vistasShorts90, 3e6)} ${corto(c.meta.vistasShorts90)}/3 M vistas de Shorts (aprox.)`);
+      }
       for (const [t, v, f] of c.recientes) l.push(`     🆕 ${esc(t)} — ${num(v)} vistas` + (f ? ` · ${fechaCorta(f)}` : ""));
     }
   }
@@ -311,9 +358,9 @@ if (PRUEBA) {
     perfiles: [["Cesarito", 15], ["Solo Max", 3]],
     ayer: { visitas: 31, personas: 25, paises: [["Colombia", 20], ["México", 4]], fuentes: [["WhatsApp", 14], ["Facebook", 8], ["Directo", 5]] },
     youtube: [
-      { nombre: "Cesarito", subs: 1230, vistas: 45600, dSubs: 2, dVistas: 320, d24Subs: 10, d24Vistas: 2140,
+      { nombre: "Cesarito", subs: 48, meta: { videos90: 3, vistasShorts90: 10400 }, vistas: 45600, dSubs: 2, dVistas: 320, d24Subs: 10, d24Vistas: 2140,
         recientes: [["Cesarito y el tamal de diciembre", 1200, "2026-12-15T23:30:00Z"], ["Descuidos: la olla", 860, "2026-12-14T17:05:00Z"], ["Liz y la novena", 410, "2026-12-12T01:00:00Z"]] },
-      { nombre: "Solo Max", subs: 85, vistas: 3100, dSubs: 0, dVistas: 45, d24Subs: 1, d24Vistas: 210,
+      { nombre: "Solo Max", subs: 85, meta: { videos90: 5, vistasShorts90: 2300 }, vistas: 3100, dSubs: 0, dVistas: 45, d24Subs: 1, d24Vistas: 210,
         recientes: [["Max and the snowman", 140, "2026-12-16T14:00:00Z"]] },
     ],
   };
