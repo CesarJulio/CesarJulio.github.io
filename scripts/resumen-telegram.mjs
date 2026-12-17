@@ -218,7 +218,7 @@ async function obtenerYouTube(conDetalle) {
       const items = await yt("playlistItems", { part: "contentDetails", playlistId: "UU" + c.id.slice(2), maxResults: 3 });
       const ids = items.map((i) => i.contentDetails.videoId).join(",");
       if (ids) canal.recientes = (await yt("videos", { part: "snippet,statistics", id: ids }))
-        .map((v) => [v.snippet.title, Number(v.statistics.viewCount || 0)]);
+        .map((v) => [v.snippet.title, Number(v.statistics.viewCount || 0), v.snippet.publishedAt]);
       estado.dia[c.id] = ahora;
     }
     estado.ultimo[c.id] = ahora;
@@ -233,6 +233,13 @@ const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const lista = (pares) => pares.map(([n, v]) => `${esc(n)} ${v}`).join(" · ");
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 const num = (n) => n.toLocaleString("es-CO");
+// "lun 15 dic, 6:30 p. m." en hora de Colombia
+const fechaCorta = (iso) => {
+  const d = new Date(iso);
+  const dia = d.toLocaleDateString("es-CO", { timeZone: ZONA, weekday: "short", day: "numeric", month: "short" }).replace(/\./g, "");
+  const hora = d.toLocaleTimeString("es-CO", { timeZone: ZONA, hour: "numeric", minute: "2-digit", hour12: true });
+  return `${dia}, ${hora}`;
+};
 const signo = (n) => `${n >= 0 ? "+" : ""}${num(n)}`;
 const mas = (n) => (n === null || n === undefined ? "" : ` (${signo(n)})`);
 
@@ -268,7 +275,7 @@ function armarMensaje(d, fecha) {
     for (const c of d.youtube) {
       l.push(`${esc(c.nombre)}: ${num(c.subs)} suscriptores${mas(c.dSubs)} · ${num(c.vistas)} vistas${mas(c.dVistas)}`);
       if (c.d24Vistas !== null) l.push(`     En 24 h: ${signo(c.d24Subs)} suscriptores · ${signo(c.d24Vistas)} vistas`);
-      for (const [t, v] of c.recientes) l.push(`     🆕 ${esc(t)} — ${num(v)} vistas`);
+      for (const [t, v, f] of c.recientes) l.push(`     🆕 ${esc(t)} — ${num(v)} vistas` + (f ? ` · ${fechaCorta(f)}` : ""));
     }
   }
   l.push("");
@@ -305,9 +312,9 @@ if (PRUEBA) {
     ayer: { visitas: 31, personas: 25, paises: [["Colombia", 20], ["México", 4]], fuentes: [["WhatsApp", 14], ["Facebook", 8], ["Directo", 5]] },
     youtube: [
       { nombre: "Cesarito", subs: 1230, vistas: 45600, dSubs: 2, dVistas: 320, d24Subs: 10, d24Vistas: 2140,
-        recientes: [["Cesarito y el tamal de diciembre", 1200], ["Descuidos: la olla", 860], ["Liz y la novena", 410]] },
+        recientes: [["Cesarito y el tamal de diciembre", 1200, "2026-12-15T23:30:00Z"], ["Descuidos: la olla", 860, "2026-12-14T17:05:00Z"], ["Liz y la novena", 410, "2026-12-12T01:00:00Z"]] },
       { nombre: "Solo Max", subs: 85, vistas: 3100, dSubs: 0, dVistas: 45, d24Subs: 1, d24Vistas: 210,
-        recientes: [["Max and the snowman", 140]] },
+        recientes: [["Max and the snowman", 140, "2026-12-16T14:00:00Z"]] },
     ],
   };
   console.log(armarMensaje(ejemplo, ahora));
