@@ -252,7 +252,7 @@ async function obtenerYouTube(conDetalle) {
         vistasShorts90: en90.filter((v) => segundos(v.contentDetails.duration) <= 180)
           .reduce((t, v) => t + Number(v.statistics.viewCount || 0), 0),
       };
-      estado.dia[c.id] = ahora;
+      if (!process.env.SOLO_PRUEBA_DETALLE) estado.dia[c.id] = ahora;
     }
     estado.ultimo[c.id] = ahora;
     canales.push(canal);
@@ -375,7 +375,7 @@ if (PRUEBA) {
   const ga = clienteGA(process.env.GA4_PROPERTY_ID.trim(), await tokenGoogle(cred));
   const datos = await obtenerDatos(ga, incluirAyer);
   if (process.env.YT_API_KEY) {
-    try { datos.youtube = await obtenerYouTube(incluirAyer); }
+    try { datos.youtube = await obtenerYouTube(incluirAyer || !!process.env.SOLO_PRUEBA_DETALLE); }
     catch (e) { console.error("No se pudo leer YouTube:", e.message); }
   }
   await enviarTelegram(process.env.TELEGRAM_TOKEN.trim(), process.env.TELEGRAM_CHAT_ID.trim(), armarMensaje(datos, ahora));

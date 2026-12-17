@@ -7,6 +7,11 @@ on:
     # GitHub puede retrasar el envío entre 5 y 30 minutos.
     - cron: "0 0,3,12,15,18,21 * * *"
   workflow_dispatch:        # botón "Run workflow" para recibir un resumen al momento
+    inputs:
+      detalle:
+        description: "Incluir el detalle de YouTube de las 7 a. m. (videos recientes y monetización)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -33,6 +38,7 @@ jobs:
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           YT_API_KEY: ${{ secrets.YT_API_KEY }}
+          SOLO_PRUEBA_DETALLE: ${{ inputs.detalle && '1' || '' }}
       - uses: actions/cache/save@v4
         if: always() && hashFiles('.estado/**') != ''
         with:
