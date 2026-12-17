@@ -40,3 +40,6 @@ clave gratuita de la API de YouTube Data v3 en Google Cloud y guárdala en
 `.github/workflows/resumen-telegram.yml` envía cada 3 horas (7 a. m. a 10 p. m., hora de Colombia) un resumen de Google Analytics a Telegram: personas activas ahora, visitas de hoy, países, ciudades y el video más reproducido. El primer mensaje del día incluye el total de ayer.
 
 Necesita cuatro secretos del repositorio: `GA4_PROPERTY_ID`, `GA4_CREDENCIALES`, `TELEGRAM_TOKEN` y `TELEGRAM_CHAT_ID`. Para ver un mensaje de ejemplo sin claves: `node scripts/resumen-telegram.mjs --prueba`.
+
+### ¿De dónde llegan?
+El resumen agrupa las fuentes de tráfico (WhatsApp, Facebook, Instagram, Google, Directo…). WhatsApp casi nunca avisa de dónde viene la visita, así que suele contar como "Directo". Para que salga como WhatsApp, comparte el enlace así: `https://cesarjulio.github.io/?utm_source=whatsapp` (o `utm_source=facebook`, `utm_source=instagram`, etc.).

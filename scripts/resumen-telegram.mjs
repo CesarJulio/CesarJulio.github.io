@@ -101,6 +101,22 @@ async function obtenerDatos(ga, incluirAyer) {
       dimensionFilter: SOLO_SITIO,
       limit: 20,
     }));
+  // ¿De dónde llegan? Se agrupan las fuentes con nombres fáciles (WhatsApp, Facebook…).
+  const fuentes = async (fecha = "today") => {
+    const filas = await ga("runReport", {
+      dateRanges: dia(fecha),
+      dimensions: [{ name: "sessionSource" }, { name: "sessionMedium" }],
+      metrics: [{ name: "sessions" }],
+      dimensionFilter: SOLO_SITIO,
+      limit: 50,
+    });
+    const suma = new Map();
+    for (const f of filas) {
+      const n = nombreFuente(f.d[0], f.d[1]);
+      suma.set(n, (suma.get(n) || 0) + f.m[0]);
+    }
+    return [...suma].sort((a, b) => b[1] - a[1]).slice(0, 5);
+  };
   // Eventos con parámetro propio: necesitan la "dimensión personalizada" creada en GA4.
   const porParametro = async (param) => {
     try {
@@ -128,6 +144,7 @@ async function obtenerDatos(ga, incluirAyer) {
     hoy: await resumenDia("today"),
     paises: await porDimension("country"),
     ciudades: await porDimension("city"),
+    fuentes: await fuentes(),
     videos: await porParametro("video_title"),
     perfiles: await porParametro("perfil"),
     reproducciones: total(await ga("runReport", {
@@ -135,8 +152,27 @@ async function obtenerDatos(ga, incluirAyer) {
       metrics: [{ name: "eventCount" }],
       dimensionFilter: y(evento("reproducir_video")),
     })),
-    ayer: incluirAyer ? { ...(await resumenDia("yesterday")), paises: await porDimension("country", "yesterday") } : null,
+    ayer: incluirAyer ? { ...(await resumenDia("yesterday")), paises: await porDimension("country", "yesterday"), fuentes: await fuentes("yesterday") } : null,
   };
+}
+
+// ---------- Fuentes de tráfico ----------
+const FUENTES = [
+  [/whatsapp|wa\.me|l\.wl\.co/, "WhatsApp"],
+  [/facebook|^fb$|^m\.me$|messenger/, "Facebook"],
+  [/instagram|^ig$/, "Instagram"],
+  [/tiktok/, "TikTok"],
+  [/youtube|youtu\.be/, "YouTube"],
+  [/^t\.co$|twitter|^x\.com$|^x$/, "X"],
+  [/telegram|^t\.me$/, "Telegram"],
+  [/google/, "Google"],
+  [/bing|yahoo|duckduckgo|ecosia/, "Otros buscadores"],
+];
+function nombreFuente(fuente, medio) {
+  const f = (fuente || "").toLowerCase();
+  if (f === "(direct)" || f === "(not set)" || !f) return "Directo";
+  for (const [re, n] of FUENTES) if (re.test(f)) return n;
+  return f.replace(/^www\./, "");
 }
 
 // ---------- Mensaje ----------
@@ -157,6 +193,7 @@ function armarMensaje(d, fecha) {
   l.push(`👀 ${plural(d.hoy.visitas, "visita", "visitas")} · ${plural(d.hoy.personas, "persona", "personas")} · ${plural(d.hoy.paginas, "página vista", "páginas vistas")}`);
   if (d.paises.length) l.push(`🌎 ${lista(d.paises)}`);
   if (d.ciudades.length) l.push(`🏙️ ${lista(d.ciudades)}`);
+  if (d.fuentes?.length) l.push(`🔗 Llegan de: ${lista(d.fuentes)}`);
   l.push(`▶️ ${plural(d.reproducciones, "video reproducido", "videos reproducidos")}`);
   if (d.videos === null) l.push(`🎬 <i>Para ver qué video gustó más, falta crear la dimensión «video_title» en GA4.</i>`);
   else if (d.videos.length) l.push(`🏆 Más visto: <b>${esc(d.videos[0][0])}</b> (${d.videos[0][1]})` +
@@ -165,7 +202,8 @@ function armarMensaje(d, fecha) {
   if (d.ayer) {
     l.push("");
     l.push(`🗓️ <b>Ayer completo</b>: ${plural(d.ayer.visitas, "visita", "visitas")} · ${plural(d.ayer.personas, "persona", "personas")}` +
-      (d.ayer.paises.length ? `\n🌎 ${lista(d.ayer.paises)}` : ""));
+      (d.ayer.paises.length ? `\n🌎 ${lista(d.ayer.paises)}` : "") +
+      (d.ayer.fuentes?.length ? `\n🔗 Llegaron de: ${lista(d.ayer.fuentes)}` : ""));
   }
   l.push("");
   l.push(`<i>Google Analytics tarda unas horas en sumar las visitas del día; las cifras de hoy se completan en el siguiente mensaje.</i>`);
@@ -194,10 +232,11 @@ if (PRUEBA) {
     hoy: { visitas: 23, personas: 18, paginas: 41 },
     paises: [["Colombia", 12], ["México", 3], ["United States", 2], ["Spain", 1]],
     ciudades: [["Bogota", 7], ["Medellin", 3], ["Cali", 2]],
+    fuentes: [["WhatsApp", 9], ["Directo", 6], ["Facebook", 4], ["Google", 2]],
     reproducciones: 15,
     videos: [["Cesarito y el tamal de diciembre", 6], ["Descuidos: la olla", 4], ["Liz y la novena", 2]],
     perfiles: [["Cesarito", 15], ["Solo Max", 3]],
-    ayer: { visitas: 31, personas: 25, paises: [["Colombia", 20], ["México", 4]] },
+    ayer: { visitas: 31, personas: 25, paises: [["Colombia", 20], ["México", 4]], fuentes: [["WhatsApp", 14], ["Facebook", 8], ["Directo", 5]] },
   };
   console.log(armarMensaje(ejemplo, ahora));
 } else {
