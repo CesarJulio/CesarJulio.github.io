@@ -11,6 +11,7 @@
 // (imprime un mensaje de ejemplo en vez de consultar Google y Telegram)
 
 import { createSign } from "node:crypto";
+import { armarTarjeta, renderizar } from "./tarjeta.mjs";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 
 const ZONA = "America/Bogota";
@@ -334,68 +335,67 @@ const fechaCorta = (iso) => {
   const hora = d.toLocaleTimeString("es-CO", { timeZone: ZONA, hour: "numeric", minute: "2-digit", hour12: true });
   return `${dia}, ${hora}`;
 };
-// Barra de 10 cuadritos: 🟩🟩⬜⬜…
-const barra = (v, meta) => {
-  const n = Math.max(0, Math.min(10, Math.floor((v / meta) * 10)));
-  if (v >= meta) return "✅";
-  const pct = (v / meta) * 100;
-  return "🟩".repeat(n) + "⬜".repeat(10 - n) + ` ${pct < 1 ? pct.toLocaleString("es-CO", { maximumFractionDigits: 2 }) : Math.floor(pct)} %`;
-};
 const corto = (n) => (n >= 1e6 ? `${(n / 1e6).toLocaleString("es-CO", { maximumFractionDigits: 1 })} M` : n >= 1e3 ? `${(n / 1e3).toLocaleString("es-CO", { maximumFractionDigits: 1 })} K` : String(n));
 const signo = (n) => `${n >= 0 ? "+" : ""}${num(n)}`;
 const mas = (n) => (n === null || n === undefined ? "" : ` (${signo(n)})`);
 
+// Detalle completo en texto: cada sección en un bloque que se abre con un toque.
 function armarMensaje(d, fecha) {
   const hora = fecha.toLocaleTimeString("es-CO", { timeZone: ZONA, hour: "numeric", minute: "2-digit", hour12: true });
-  const l = [];
-  l.push(`📊 <b>Visitas de ${SITIO}</b>`);
-  l.push(`<i>Corte de las ${esc(hora)}</i>`);
-  l.push("");
-  l.push(`🟢 <b>Ahora mismo</b> (últimos 30 min): ${plural(d.ahora.personas, "persona", "personas")}` +
-    (d.ahora.paises.length ? `\n     🌎 ${lista(d.ahora.paises)}` : "") +
-    (d.ahora.ciudades?.length ? ` · 🏙️ ${lista(d.ahora.ciudades)}` : ""));
-  l.push("");
-  l.push(`📅 <b>Hoy hasta ahora</b>`);
-  l.push(`👀 ${plural(d.hoy.visitas, "visita", "visitas")} · ${plural(d.hoy.personas, "persona", "personas")} · ${plural(d.hoy.paginas, "página vista", "páginas vistas")}`);
-  if (d.paises.length) l.push(`🌎 ${lista(d.paises)}`);
-  if (d.ciudades.length) l.push(`🏙️ ${lista(d.ciudades)}`);
-  if (d.fuentes?.length) l.push(`🔗 Llegan de: ${lista(d.fuentes)}`);
-  l.push(`▶️ ${plural(d.reproducciones, "video reproducido", "videos reproducidos")}`);
-  if (d.videos === null) l.push(`🎬 <i>Para ver qué video gustó más, falta crear la dimensión «video_title» en GA4.</i>`);
-  else if (d.videos.length) l.push(`🏆 Más visto: <b>${esc(d.videos[0][0])}</b> (${d.videos[0][1]})` +
-    (d.videos.length > 1 ? `\n     Le siguen: ${lista(d.videos.slice(1))}` : ""));
-  if (d.perfiles?.length) l.push(`👤 Perfiles: ${lista(d.perfiles)}`);
-  if (d.ayer) {
-    l.push("");
-    l.push(`🗓️ <b>Ayer completo</b>: ${plural(d.ayer.visitas, "visita", "visitas")} · ${plural(d.ayer.personas, "persona", "personas")}` +
-      (d.ayer.paises.length ? `\n🌎 ${lista(d.ayer.paises)}` : "") +
-      (d.ayer.fuentes?.length ? `\n🔗 Llegaron de: ${lista(d.ayer.fuentes)}` : ""));
+  const out = [`<b>Detalle del resumen</b> · <i>${esc(hora)}</i>`];
+  const seccion = (titulo, lineas) => {
+    const ls = lineas.filter((x) => x || x === "");
+    if (ls.some(Boolean)) out.push("", `<b>${titulo}</b>`, `<blockquote expandable>${ls.join("\n").trim()}</blockquote>`);
+  };
+
+  seccion("Ahora mismo (últimos 30 min)", [
+    plural(d.ahora.personas, "persona", "personas"),
+    d.ahora.paises.length && `Países: ${lista(d.ahora.paises)}`,
+    d.ahora.ciudades?.length && `Ciudades: ${lista(d.ahora.ciudades)}`,
+  ]);
+
+  seccion("Hoy hasta ahora", [
+    `${plural(d.hoy.visitas, "visita", "visitas")} · ${plural(d.hoy.personas, "persona", "personas")} · ${plural(d.hoy.paginas, "página vista", "páginas vistas")}`,
+    d.paises.length && `Países: ${lista(d.paises)}`,
+    d.ciudades.length && `Ciudades: ${lista(d.ciudades)}`,
+    d.fuentes?.length && `Llegan de: ${lista(d.fuentes)}`,
+    `Videos reproducidos: ${d.reproducciones}`,
+    d.videos === null ? `<i>Para ver qué video gustó más, falta crear la dimensión «video_title» en GA4.</i>`
+      : d.videos.length && `Más visto: <b>${esc(d.videos[0][0])}</b> (${d.videos[0][1]})` +
+        (d.videos.length > 1 ? `\nLe siguen: ${lista(d.videos.slice(1))}` : ""),
+    d.perfiles?.length && `Perfiles: ${lista(d.perfiles)}`,
+  ]);
+
+  if (d.ayer) seccion("Ayer completo", [
+    `${plural(d.ayer.visitas, "visita", "visitas")} · ${plural(d.ayer.personas, "persona", "personas")}`,
+    d.ayer.paises.length && `Países: ${lista(d.ayer.paises)}`,
+    d.ayer.fuentes?.length && `Llegaron de: ${lista(d.ayer.fuentes)}`,
+  ]);
+
+  for (const c of d.youtube || []) {
+    seccion(`YouTube · ${esc(c.nombre)}`, [
+      `${num(c.subs)} suscriptores${mas(c.dSubs)} · ${num(c.vistas)} vistas${mas(c.dVistas)}`,
+      c.d24Vistas !== null && `En 24 h: ${signo(c.d24Subs)} suscriptores · ${signo(c.d24Vistas)} vistas`,
+      ...(c.hitos || []).map((h) => `<b>${esc(h.titulo)}</b> cumplió ${h.horas} h: ${num(h.vistas)} vistas · subido ${fechaCorta(h.publicado)}`),
+      ...(c.recientes.length ? ["", "<b>Recientes</b>", ...c.recientes.map(([t, v, f]) => `• ${esc(t)}: ${num(v)} vistas` + (f ? ` · ${fechaCorta(f)}` : ""))] : []),
+    ]);
+    if (c.meta) seccion(`Monetización · ${esc(c.nombre)}`, [
+      `Suscriptores: ${num(c.subs)} de 500 (${pct(c.subs, 500)})`,
+      `Videos en 90 días: ${c.meta.videos90} de 3 ${c.meta.videos90 >= 3 ? "✓" : `(${pct(c.meta.videos90, 3)})`}`,
+      `Vistas de Shorts en 90 días: ${corto(c.meta.vistasShorts90)} de 3 M (${pct(c.meta.vistasShorts90, 3e6)}, aprox.)`,
+    ]);
+    if (c.franjas) seccion(`Mejor hora para subir · ${esc(c.nombre)}`, c.franjas.franjas.length
+      ? [`Promedio de vistas a las 48 h (${c.franjas.total} videos):`, ...c.franjas.franjas.map(([f, prom, n]) => `${esc(f)}: ${num(prom)} vistas (${plural(n, "video", "videos")})`)]
+      : [`<i>Midiendo vistas a las 48 h: ${c.franjas.total} de 6 videos para comparar horarios.</i>`]);
   }
-  if (d.youtube?.length) {
-    l.push("");
-    l.push(`📺 <b>YouTube</b>`);
-    for (const c of d.youtube) {
-      l.push(`${esc(c.nombre)}: ${num(c.subs)} suscriptores${mas(c.dSubs)} · ${num(c.vistas)} vistas${mas(c.dVistas)}`);
-      if (c.d24Vistas !== null) l.push(`     En 24 h: ${signo(c.d24Subs)} suscriptores · ${signo(c.d24Vistas)} vistas`);
-      if (c.meta) {
-        l.push(`     💰 <b>Camino a la monetización</b>`);
-        l.push(`     👥 ${barra(c.subs, 500)} ${num(c.subs)}/500 suscriptores`);
-        l.push(`     🎬 ${barra(c.meta.videos90, 3)} ${c.meta.videos90}/3 videos en 90 días`);
-        l.push(`     📱 ${barra(c.meta.vistasShorts90, 3e6)} ${corto(c.meta.vistasShorts90)}/3 M vistas de Shorts (aprox.)`);
-      }
-      for (const h of c.hitos || [])
-        l.push(`     ⏱️ <b>${esc(h.titulo)}</b> cumplió ${h.horas} h: ${num(h.vistas)} vistas · subido ${fechaCorta(h.publicado)}`);
-      if (c.franjas?.franjas.length) {
-        l.push(`     🕐 <b>Mejor hora para subir</b> (promedio de vistas a las 48 h, ${c.franjas.total} videos)`);
-        for (const [f, prom, n] of c.franjas.franjas) l.push(`        ${esc(f)}: ${num(prom)} vistas (${plural(n, "video", "videos")})`);
-      } else if (c.franjas) l.push(`     🕐 <i>Midiendo vistas a las 48 h: ${c.franjas.total} de 6 videos para comparar horarios.</i>`);
-      for (const [t, v, f] of c.recientes) l.push(`     🆕 ${esc(t)} — ${num(v)} vistas` + (f ? ` · ${fechaCorta(f)}` : ""));
-    }
-  }
-  l.push("");
-  l.push(`<i>Google Analytics tarda unas horas en sumar las visitas del día; las cifras de hoy se completan en el siguiente mensaje.</i>`);
-  return l.join("\n");
+
+  out.push("", `<i>Google Analytics tarda unas horas en sumar las visitas del día.</i>`);
+  return out.join("\n");
 }
+const pct = (v, meta) => {
+  const p = (v / meta) * 100;
+  return `${p >= 100 ? "100" : p < 1 ? p.toLocaleString("es-CO", { maximumFractionDigits: 2 }) : Math.floor(p)} %`;
+};
 
 // ---------- Telegram ----------
 async function enviarTelegram(token, chatId, texto) {
@@ -406,6 +406,17 @@ async function enviarTelegram(token, chatId, texto) {
   });
   const j = await r.json();
   if (!j.ok) throw new Error("Telegram rechazó el mensaje: " + j.description);
+}
+
+async function enviarFoto(token, chatId, png, caption) {
+  const f = new FormData();
+  f.append("chat_id", chatId);
+  f.append("caption", caption);
+  f.append("parse_mode", "HTML");
+  f.append("photo", new Blob([png], { type: "image/png" }), "resumen.png");
+  const r = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, { method: "POST", body: f });
+  const j = await r.json();
+  if (!j.ok) throw new Error("Telegram rechazó la imagen: " + j.description);
 }
 
 // ---------- Principal ----------
@@ -439,6 +450,8 @@ if (PRUEBA) {
     ],
   };
   console.log(armarMensaje(ejemplo, ahora));
+  writeFileSync("tarjeta-prueba.png", await renderizar(armarTarjeta(ejemplo, ahora, config)));
+  console.error("Tarjeta de ejemplo: tarjeta-prueba.png");
 } else {
   const falta = ["GA4_PROPERTY_ID", "GA4_CREDENCIALES", "TELEGRAM_TOKEN", "TELEGRAM_CHAT_ID"].filter((k) => !process.env[k]);
   if (falta.length) {
@@ -452,7 +465,15 @@ if (PRUEBA) {
     try { datos.youtube = await obtenerYouTube(incluirAyer || !!process.env.SOLO_PRUEBA_DETALLE); }
     catch (e) { console.error("No se pudo leer YouTube:", e.message); }
   }
-  await enviarTelegram(process.env.TELEGRAM_TOKEN.trim(), process.env.TELEGRAM_CHAT_ID.trim(), armarMensaje(datos, ahora));
+  const token = process.env.TELEGRAM_TOKEN.trim(), chat = process.env.TELEGRAM_CHAT_ID.trim();
+  // 1) La tarjeta-imagen; si no se puede dibujar, se sigue solo con el texto.
+  try {
+    const png = await renderizar(armarTarjeta(datos, ahora, config));
+    const top = datos.videos?.[0];
+    await enviarFoto(token, chat, png, top ? `🏆 Más visto hoy: <b>${esc(top[0])}</b>` : `Resumen de ${SITIO}`);
+  } catch (e) { console.error("No se pudo enviar la tarjeta:", e.message); }
+  // 2) El detalle completo en texto plegable.
+  await enviarTelegram(token, chat, armarMensaje(datos, ahora));
   if (incluirAyer) { const e = leerEstado(); e.detalleDia = hoyLocal; guardarEstado(e); }
   console.log("Resumen enviado a Telegram.");
 }
