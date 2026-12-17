@@ -11,7 +11,7 @@
 // (imprime un mensaje de ejemplo en vez de consultar Google y Telegram)
 
 import { createSign } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 
 const ZONA = "America/Bogota";
 const SITIO = "cesarjulio.github.io";
@@ -177,10 +177,64 @@ function nombreFuente(fuente, medio) {
   return f.replace(/^www\./, "");
 }
 
+// ---------- YouTube ----------
+// Usa la clave YT_API_KEY (la misma del sitio). El último valor se guarda en
+// .estado/youtube.json, que el workflow conserva entre ejecuciones (actions/cache),
+// para poder decir cuánto subió desde el mensaje anterior y en 24 horas.
+const ESTADO = new URL("../.estado/youtube.json", import.meta.url);
+const leerEstado = () => { try { return JSON.parse(readFileSync(ESTADO, "utf8")); } catch { return {}; } };
+const guardarEstado = (e) => { mkdirSync(new URL(".", ESTADO), { recursive: true }); writeFileSync(ESTADO, JSON.stringify(e, null, 2)); };
+
+async function yt(ruta, params) {
+  const q = new URLSearchParams({ ...params, key: process.env.YT_API_KEY.trim() });
+  const r = await fetch(`https://www.googleapis.com/youtube/v3/${ruta}?${q}`);
+  const j = await r.json();
+  if (!r.ok) throw new Error("YouTube: " + (j.error?.message || r.statusText));
+  return j.items || [];
+}
+
+async function obtenerYouTube(conDetalle) {
+  const estado = leerEstado();
+  estado.ultimo ||= {}; estado.dia ||= {};
+  const canales = [];
+  for (const p of config.perfiles) {
+    const handle = (p.canalUrl.match(/@[\w.-]+/) || [])[0];
+    if (!handle) continue;
+    const [c] = await yt("channels", { part: "statistics", forHandle: handle });
+    if (!c) continue;
+    const ahora = { subs: Number(c.statistics.subscriberCount), vistas: Number(c.statistics.viewCount) };
+    const antes = estado.ultimo[c.id];
+    const dia = estado.dia[c.id];
+    const canal = {
+      nombre: p.nombre,
+      ...ahora,
+      dSubs: antes ? ahora.subs - antes.subs : null,
+      dVistas: antes ? ahora.vistas - antes.vistas : null,
+      d24Subs: conDetalle && dia ? ahora.subs - dia.subs : null,
+      d24Vistas: conDetalle && dia ? ahora.vistas - dia.vistas : null,
+      recientes: [],
+    };
+    if (conDetalle) {
+      const items = await yt("playlistItems", { part: "contentDetails", playlistId: "UU" + c.id.slice(2), maxResults: 3 });
+      const ids = items.map((i) => i.contentDetails.videoId).join(",");
+      if (ids) canal.recientes = (await yt("videos", { part: "snippet,statistics", id: ids }))
+        .map((v) => [v.snippet.title, Number(v.statistics.viewCount || 0)]);
+      estado.dia[c.id] = ahora;
+    }
+    estado.ultimo[c.id] = ahora;
+    canales.push(canal);
+  }
+  guardarEstado(estado);
+  return canales;
+}
+
 // ---------- Mensaje ----------
 const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const lista = (pares) => pares.map(([n, v]) => `${esc(n)} ${v}`).join(" · ");
 const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+const num = (n) => n.toLocaleString("es-CO");
+const signo = (n) => `${n >= 0 ? "+" : ""}${num(n)}`;
+const mas = (n) => (n === null || n === undefined ? "" : ` (${signo(n)})`);
 
 function armarMensaje(d, fecha) {
   const hora = fecha.toLocaleTimeString("es-CO", { timeZone: ZONA, hour: "numeric", minute: "2-digit", hour12: true });
@@ -207,6 +261,15 @@ function armarMensaje(d, fecha) {
     l.push(`🗓️ <b>Ayer completo</b>: ${plural(d.ayer.visitas, "visita", "visitas")} · ${plural(d.ayer.personas, "persona", "personas")}` +
       (d.ayer.paises.length ? `\n🌎 ${lista(d.ayer.paises)}` : "") +
       (d.ayer.fuentes?.length ? `\n🔗 Llegaron de: ${lista(d.ayer.fuentes)}` : ""));
+  }
+  if (d.youtube?.length) {
+    l.push("");
+    l.push(`📺 <b>YouTube</b>`);
+    for (const c of d.youtube) {
+      l.push(`${esc(c.nombre)}: ${num(c.subs)} suscriptores${mas(c.dSubs)} · ${num(c.vistas)} vistas${mas(c.dVistas)}`);
+      if (c.d24Vistas !== null) l.push(`     En 24 h: ${signo(c.d24Subs)} suscriptores · ${signo(c.d24Vistas)} vistas`);
+      for (const [t, v] of c.recientes) l.push(`     🆕 ${esc(t)} — ${num(v)} vistas`);
+    }
   }
   l.push("");
   l.push(`<i>Google Analytics tarda unas horas en sumar las visitas del día; las cifras de hoy se completan en el siguiente mensaje.</i>`);
@@ -240,6 +303,12 @@ if (PRUEBA) {
     videos: [["Cesarito y el tamal de diciembre", 6], ["Descuidos: la olla", 4], ["Liz y la novena", 2]],
     perfiles: [["Cesarito", 15], ["Solo Max", 3]],
     ayer: { visitas: 31, personas: 25, paises: [["Colombia", 20], ["México", 4]], fuentes: [["WhatsApp", 14], ["Facebook", 8], ["Directo", 5]] },
+    youtube: [
+      { nombre: "Cesarito", subs: 1230, vistas: 45600, dSubs: 2, dVistas: 320, d24Subs: 10, d24Vistas: 2140,
+        recientes: [["Cesarito y el tamal de diciembre", 1200], ["Descuidos: la olla", 860], ["Liz y la novena", 410]] },
+      { nombre: "Solo Max", subs: 85, vistas: 3100, dSubs: 0, dVistas: 45, d24Subs: 1, d24Vistas: 210,
+        recientes: [["Max and the snowman", 140]] },
+    ],
   };
   console.log(armarMensaje(ejemplo, ahora));
 } else {
@@ -251,6 +320,10 @@ if (PRUEBA) {
   const cred = JSON.parse(process.env.GA4_CREDENCIALES);
   const ga = clienteGA(process.env.GA4_PROPERTY_ID.trim(), await tokenGoogle(cred));
   const datos = await obtenerDatos(ga, incluirAyer);
+  if (process.env.YT_API_KEY) {
+    try { datos.youtube = await obtenerYouTube(incluirAyer); }
+    catch (e) { console.error("No se pudo leer YouTube:", e.message); }
+  }
   await enviarTelegram(process.env.TELEGRAM_TOKEN.trim(), process.env.TELEGRAM_CHAT_ID.trim(), armarMensaje(datos, ahora));
   console.log("Resumen enviado a Telegram.");
 }
