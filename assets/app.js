@@ -28,8 +28,8 @@
   // ---------- Google Analytics con aviso de cookies ----------
   // Modo de consentimiento: no se guardan cookies hasta que el visitante acepta.
   const AVISO = {
-    es: { txt: "Usamos cookies de Google Analytics para saber cuántas personas nos visitan y desde dónde.", si: "Aceptar", no: "Rechazar" },
-    en: { txt: "We use Google Analytics cookies to learn how many people visit and where they're from.", si: "Accept", no: "Decline" },
+    es: { txt: "Contamos las visitas de forma anónima, sin cookies. ¿Nos permites usar cookies de Google Analytics para medir mejor?", si: "Aceptar", no: "No, gracias" },
+    en: { txt: "We count visits anonymously, without cookies. May we use Google Analytics cookies to measure better?", si: "Accept", no: "No, thanks" },
   };
   const leer = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
   const guardar = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
@@ -38,9 +38,15 @@
   const medir = (nombre, datos) => config.analytics && gtag("event", nombre, datos);
   if (config.analytics) {
     const ok = leer("cookies") === "si";
-    gtag("consent", "default", { analytics_storage: ok ? "granted" : "denied", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" });
+    // Sin permiso se mide igual, pero sin guardar cookies ni nada en el navegador:
+    // cada visita usa un identificador al azar que se pierde al cerrar la página.
+    gtag("consent", "default", { analytics_storage: "granted", ad_storage: "denied", ad_user_data: "denied", ad_personalization: "denied" });
     gtag("js", new Date());
-    gtag("config", config.analytics);
+    gtag("config", config.analytics, ok ? {} : {
+      client_storage: "none",
+      client_id: Math.floor(Math.random() * 1e10) + "." + Math.floor(Date.now() / 1000),
+      allow_google_signals: false,
+    });
     const s = document.createElement("script");
     s.async = true; s.src = "https://www.googletagmanager.com/gtag/js?id=" + config.analytics;
     document.head.appendChild(s);
@@ -54,13 +60,8 @@
       document.body.appendChild(a);
       a.addEventListener("click", (e) => {
         const b = e.target.closest("button"); if (!b) return;
-        const si = b.dataset.r === "si";
-        guardar("cookies", si ? "si" : "no");
-        if (si) {
-          gtag("consent", "update", { analytics_storage: "granted" });
-          // Cuenta la visita actual ahora que hay permiso.
-          gtag("event", "page_view", { page_title: perfil ? perfil.nombre : document.title, page_location: location.href });
-        }
+        // La visita actual ya se contó de forma anónima; las cookies se usan desde la próxima.
+        guardar("cookies", b.dataset.r === "si" ? "si" : "no");
         a.remove();
       });
     }

@@ -133,14 +133,16 @@ async function obtenerDatos(ga, incluirAyer) {
     }
   };
 
-  const vivo = await ga("runRealtimeReport", {
-    dimensions: [{ name: "country" }],
+  const enVivo = (dim) => ga("runRealtimeReport", {
+    dimensions: [{ name: dim }],
     metrics: [{ name: "activeUsers" }],
     dimensionFilter: SOLO_SITIO_VIVO,
   });
+  const vivo = await enVivo("country");
+  const vivoCiudades = await enVivo("city");
 
   return {
-    ahora: { personas: total(vivo), paises: top(vivo, 3) },
+    ahora: { personas: total(vivo), paises: top(vivo, 3), ciudades: top(vivoCiudades, 3) },
     hoy: await resumenDia("today"),
     paises: await porDimension("country"),
     ciudades: await porDimension("city"),
@@ -187,7 +189,8 @@ function armarMensaje(d, fecha) {
   l.push(`<i>Corte de las ${esc(hora)}</i>`);
   l.push("");
   l.push(`🟢 <b>Ahora mismo</b> (últimos 30 min): ${plural(d.ahora.personas, "persona", "personas")}` +
-    (d.ahora.paises.length ? ` (${lista(d.ahora.paises)})` : ""));
+    (d.ahora.paises.length ? `\n     🌎 ${lista(d.ahora.paises)}` : "") +
+    (d.ahora.ciudades?.length ? ` · 🏙️ ${lista(d.ahora.ciudades)}` : ""));
   l.push("");
   l.push(`📅 <b>Hoy hasta ahora</b>`);
   l.push(`👀 ${plural(d.hoy.visitas, "visita", "visitas")} · ${plural(d.hoy.personas, "persona", "personas")} · ${plural(d.hoy.paginas, "página vista", "páginas vistas")}`);
@@ -228,7 +231,7 @@ const incluirAyer = horaLocal < 9; // el primer mensaje del día trae el resumen
 
 if (PRUEBA) {
   const ejemplo = {
-    ahora: { personas: 2, paises: [["Colombia", 2]] },
+    ahora: { personas: 2, paises: [["Colombia", 2]], ciudades: [["Bogota", 1], ["Cali", 1]] },
     hoy: { visitas: 23, personas: 18, paginas: 41 },
     paises: [["Colombia", 12], ["México", 3], ["United States", 2], ["Spain", 1]],
     ciudades: [["Bogota", 7], ["Medellin", 3], ["Cali", 2]],
