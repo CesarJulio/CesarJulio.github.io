@@ -1,0 +1,214 @@
+// Envía a Telegram un resumen de visitas del sitio según Google Analytics 4.
+// Lo ejecuta .github/workflows/resumen-telegram.yml cada 3 horas.
+//
+// Secretos que necesita (Settings → Secrets and variables → Actions):
+//   GA4_PROPERTY_ID   número de la propiedad de GA4 (ej. 512345678)
+//   GA4_CREDENCIALES  el archivo .json completo de la cuenta de servicio
+//   TELEGRAM_TOKEN    el token que entrega @BotFather
+//   TELEGRAM_CHAT_ID  tu chat_id (lo da @userinfobot)
+//
+// Prueba sin claves:  node scripts/resumen-telegram.mjs --prueba
+// (imprime un mensaje de ejemplo en vez de consultar Google y Telegram)
+
+import { createSign } from "node:crypto";
+import { readFileSync } from "node:fs";
+
+const ZONA = "America/Bogota";
+const SITIO = "cesarjulio.github.io";
+const PRUEBA = process.argv.includes("--prueba");
+
+// La propiedad de GA4 también mide otro sitio (el blog), así que filtramos:
+// - informes normales: por dominio (hostName)
+// - tiempo real (no tiene dominio): por los títulos de página que envía este sitio
+const config = JSON.parse(readFileSync(new URL("../config.json", import.meta.url), "utf8"));
+const TITULOS = [config.nombre, ...config.perfiles.map((p) => p.nombre)];
+const SOLO_SITIO = { filter: { fieldName: "hostName", stringFilter: { value: SITIO } } };
+const SOLO_SITIO_VIVO = { filter: { fieldName: "unifiedScreenName", inListFilter: { values: TITULOS } } };
+const y = (...f) => ({ andGroup: { expressions: [SOLO_SITIO, ...f] } });
+const evento = (nombre) => ({ filter: { fieldName: "eventName", stringFilter: { value: nombre } } });
+
+// ---------- Google: token de acceso con la cuenta de servicio ----------
+const b64url = (x) => Buffer.from(x).toString("base64url");
+
+async function tokenGoogle(cred) {
+  const ahora = Math.floor(Date.now() / 1000);
+  const cabecera = b64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const cuerpo = b64url(JSON.stringify({
+    iss: cred.client_email,
+    scope: "https://www.googleapis.com/auth/analytics.readonly",
+    aud: "https://oauth2.googleapis.com/token",
+    iat: ahora,
+    exp: ahora + 3600,
+  }));
+  const firma = createSign("RSA-SHA256").update(`${cabecera}.${cuerpo}`).sign(cred.private_key, "base64url");
+  const r = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion: `${cabecera}.${cuerpo}.${firma}`,
+    }),
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error("Google no aceptó la cuenta de servicio: " + JSON.stringify(j));
+  return j.access_token;
+}
+
+function clienteGA(propiedad, token) {
+  return async (metodo, consulta) => {
+    const r = await fetch(`https://analyticsdata.googleapis.com/v1beta/properties/${propiedad}:${metodo}`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify(consulta),
+    });
+    const j = await r.json();
+    if (!r.ok) {
+      const e = new Error(j.error?.message || r.statusText);
+      e.status = r.status;
+      throw e;
+    }
+    return (j.rows || []).map((f) => ({
+      d: (f.dimensionValues || []).map((v) => v.value),
+      m: (f.metricValues || []).map((v) => Number(v.value)),
+    }));
+  };
+}
+
+// ---------- Consultas ----------
+const total = (filas, i = 0) => filas.reduce((s, f) => s + f.m[i], 0);
+const top = (filas, n = 5) =>
+  filas
+    .filter((f) => f.d[0] && f.d[0] !== "(not set)")
+    .sort((a, b) => b.m[0] - a.m[0])
+    .slice(0, n)
+    .map((f) => [f.d[0], f.m[0]]);
+
+async function obtenerDatos(ga, incluirAyer) {
+  const dia = (fecha) => [{ startDate: fecha, endDate: fecha }];
+  const resumenDia = async (fecha) => {
+    const [r] = await ga("runReport", {
+      dateRanges: dia(fecha),
+      metrics: [{ name: "sessions" }, { name: "activeUsers" }, { name: "screenPageViews" }],
+      dimensionFilter: SOLO_SITIO,
+    });
+    return { visitas: r?.m[0] || 0, personas: r?.m[1] || 0, paginas: r?.m[2] || 0 };
+  };
+  const porDimension = async (dim, fecha = "today") =>
+    top(await ga("runReport", {
+      dateRanges: dia(fecha),
+      dimensions: [{ name: dim }],
+      metrics: [{ name: "activeUsers" }],
+      dimensionFilter: SOLO_SITIO,
+      limit: 20,
+    }));
+  // Eventos con parámetro propio: necesitan la "dimensión personalizada" creada en GA4.
+  const porParametro = async (param) => {
+    try {
+      return top(await ga("runReport", {
+        dateRanges: dia("today"),
+        dimensions: [{ name: `customEvent:${param}` }],
+        metrics: [{ name: "eventCount" }],
+        dimensionFilter: y(evento(param === "perfil" ? "elegir_perfil" : "reproducir_video")),
+        limit: 20,
+      }), 3);
+    } catch (e) {
+      if (e.status === 400) return null; // dimensión aún no registrada
+      throw e;
+    }
+  };
+
+  const vivo = await ga("runRealtimeReport", {
+    dimensions: [{ name: "country" }],
+    metrics: [{ name: "activeUsers" }],
+    dimensionFilter: SOLO_SITIO_VIVO,
+  });
+
+  return {
+    ahora: { personas: total(vivo), paises: top(vivo, 3) },
+    hoy: await resumenDia("today"),
+    paises: await porDimension("country"),
+    ciudades: await porDimension("city"),
+    videos: await porParametro("video_title"),
+    perfiles: await porParametro("perfil"),
+    reproducciones: total(await ga("runReport", {
+      dateRanges: dia("today"),
+      metrics: [{ name: "eventCount" }],
+      dimensionFilter: y(evento("reproducir_video")),
+    })),
+    ayer: incluirAyer ? { ...(await resumenDia("yesterday")), paises: await porDimension("country", "yesterday") } : null,
+  };
+}
+
+// ---------- Mensaje ----------
+const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const lista = (pares) => pares.map(([n, v]) => `${esc(n)} ${v}`).join(" · ");
+const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+
+function armarMensaje(d, fecha) {
+  const hora = fecha.toLocaleTimeString("es-CO", { timeZone: ZONA, hour: "numeric", minute: "2-digit", hour12: true });
+  const l = [];
+  l.push(`📊 <b>Visitas de ${SITIO}</b>`);
+  l.push(`<i>Corte de las ${esc(hora)}</i>`);
+  l.push("");
+  l.push(`🟢 <b>Ahora mismo</b> (últimos 30 min): ${plural(d.ahora.personas, "persona", "personas")}` +
+    (d.ahora.paises.length ? ` (${lista(d.ahora.paises)})` : ""));
+  l.push("");
+  l.push(`📅 <b>Hoy hasta ahora</b>`);
+  l.push(`👀 ${plural(d.hoy.visitas, "visita", "visitas")} · ${plural(d.hoy.personas, "persona", "personas")} · ${plural(d.hoy.paginas, "página vista", "páginas vistas")}`);
+  if (d.paises.length) l.push(`🌎 ${lista(d.paises)}`);
+  if (d.ciudades.length) l.push(`🏙️ ${lista(d.ciudades)}`);
+  l.push(`▶️ ${plural(d.reproducciones, "video reproducido", "videos reproducidos")}`);
+  if (d.videos === null) l.push(`🎬 <i>Para ver qué video gustó más, falta crear la dimensión «video_title» en GA4.</i>`);
+  else if (d.videos.length) l.push(`🏆 Más visto: <b>${esc(d.videos[0][0])}</b> (${d.videos[0][1]})` +
+    (d.videos.length > 1 ? `\n     Le siguen: ${lista(d.videos.slice(1))}` : ""));
+  if (d.perfiles?.length) l.push(`👤 Perfiles: ${lista(d.perfiles)}`);
+  if (d.ayer) {
+    l.push("");
+    l.push(`🗓️ <b>Ayer completo</b>: ${plural(d.ayer.visitas, "visita", "visitas")} · ${plural(d.ayer.personas, "persona", "personas")}` +
+      (d.ayer.paises.length ? `\n🌎 ${lista(d.ayer.paises)}` : ""));
+  }
+  l.push("");
+  l.push(`<i>Google Analytics tarda unas horas en sumar las visitas del día; las cifras de hoy se completan en el siguiente mensaje.</i>`);
+  return l.join("\n");
+}
+
+// ---------- Telegram ----------
+async function enviarTelegram(token, chatId, texto) {
+  const r = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chat_id: chatId, text: texto, parse_mode: "HTML", disable_web_page_preview: true }),
+  });
+  const j = await r.json();
+  if (!j.ok) throw new Error("Telegram rechazó el mensaje: " + j.description);
+}
+
+// ---------- Principal ----------
+const ahora = new Date();
+const horaLocal = Number(ahora.toLocaleString("en-US", { timeZone: ZONA, hour: "numeric", hour12: false }));
+const incluirAyer = horaLocal < 9; // el primer mensaje del día trae el resumen de ayer
+
+if (PRUEBA) {
+  const ejemplo = {
+    ahora: { personas: 2, paises: [["Colombia", 2]] },
+    hoy: { visitas: 23, personas: 18, paginas: 41 },
+    paises: [["Colombia", 12], ["México", 3], ["United States", 2], ["Spain", 1]],
+    ciudades: [["Bogota", 7], ["Medellin", 3], ["Cali", 2]],
+    reproducciones: 15,
+    videos: [["Cesarito y el tamal de diciembre", 6], ["Descuidos: la olla", 4], ["Liz y la novena", 2]],
+    perfiles: [["Cesarito", 15], ["Solo Max", 3]],
+    ayer: { visitas: 31, personas: 25, paises: [["Colombia", 20], ["México", 4]] },
+  };
+  console.log(armarMensaje(ejemplo, ahora));
+} else {
+  const falta = ["GA4_PROPERTY_ID", "GA4_CREDENCIALES", "TELEGRAM_TOKEN", "TELEGRAM_CHAT_ID"].filter((k) => !process.env[k]);
+  if (falta.length) {
+    console.error("Faltan estos secretos en GitHub: " + falta.join(", "));
+    process.exit(1);
+  }
+  const cred = JSON.parse(process.env.GA4_CREDENCIALES);
+  const ga = clienteGA(process.env.GA4_PROPERTY_ID.trim(), await tokenGoogle(cred));
+  const datos = await obtenerDatos(ga, incluirAyer);
+  await enviarTelegram(process.env.TELEGRAM_TOKEN.trim(), process.env.TELEGRAM_CHAT_ID.trim(), armarMensaje(datos, ahora));
+  console.log("Resumen enviado a Telegram.");
+}

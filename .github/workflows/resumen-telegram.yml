@@ -1,0 +1,28 @@
+name: Resumen de visitas en Telegram
+
+on:
+  schedule:
+    # Cada 3 horas de 7:00 a. m. a 10:00 p. m. hora de Colombia (UTC-5).
+    # GitHub usa hora UTC: 12,15,18,21,0,3 UTC = 7, 10, 13, 16, 19, 22 en Bogotá.
+    # GitHub puede retrasar el envío entre 5 y 30 minutos.
+    - cron: "0 0,3,12,15,18,21 * * *"
+  workflow_dispatch:        # botón "Run workflow" para recibir un resumen al momento
+
+permissions:
+  contents: read
+
+jobs:
+  enviar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Consultar Google Analytics y enviar a Telegram
+        run: node scripts/resumen-telegram.mjs
+        env:
+          GA4_PROPERTY_ID: ${{ secrets.GA4_PROPERTY_ID }}
+          GA4_CREDENCIALES: ${{ secrets.GA4_CREDENCIALES }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}

@@ -34,3 +34,9 @@ clave gratuita de la API de YouTube Data v3 en Google Cloud y guárdala en
 ## Verlo en tu computadora
 `node scripts/construir.mjs` y abre `_site/index.html` con un servidor local
 (por ejemplo `npx serve _site`).
+
+## Resumen de visitas en Telegram
+
+`.github/workflows/resumen-telegram.yml` envía cada 3 horas (7 a. m. a 10 p. m., hora de Colombia) un resumen de Google Analytics a Telegram: personas activas ahora, visitas de hoy, países, ciudades y el video más reproducido. El primer mensaje del día incluye el total de ayer.
+
+Necesita cuatro secretos del repositorio: `GA4_PROPERTY_ID`, `GA4_CREDENCIALES`, `TELEGRAM_TOKEN` y `TELEGRAM_CHAT_ID`. Para ver un mensaje de ejemplo sin claves: `node scripts/resumen-telegram.mjs --prueba`.
