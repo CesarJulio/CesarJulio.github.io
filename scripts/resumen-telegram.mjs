@@ -206,6 +206,63 @@ const segundos = (d) => {
   return (+m[1] || 0) * 86400 + (+m[2] || 0) * 3600 + (+m[3] || 0) * 60 + (+m[4] || 0);
 };
 
+// ---------- Vistas en las primeras 24 y 48 horas ----------
+// En cada ejecución (cada 3 h) se guarda la última cifra de vistas de los videos
+// de menos de 3 días. Cuando un video cumple 24 o 48 h, se calcula cuántas vistas
+// tenía justo en ese momento (interpolando entre las dos mediciones más cercanas)
+// y se guarda en estado.historial para saber qué día y hora funcionan mejor.
+const HITOS = [24, 48];
+const MAX_HUECO = 12 * 3600e3; // si no hubo medición en 12 h, el dato no sería fiable
+
+function franjaDe(iso) {
+  const h = Number(new Date(iso).toLocaleString("en-US", { timeZone: ZONA, hour: "numeric", hour12: false })) % 24;
+  return h >= 6 && h < 11 ? "6–11 a. m." : h >= 11 && h < 14 ? "11 a. m.–2 p. m." : h >= 14 && h < 17 ? "2–5 p. m." : h >= 17 && h < 21 ? "5–9 p. m." : "9 p. m.–6 a. m.";
+}
+
+async function seguirVideos(canalId, nombre, estado, t) {
+  estado.seguimiento ||= {}; estado.historial ||= [];
+  const r = await ytCompleto("playlistItems", { part: "contentDetails", playlistId: "UU" + canalId.slice(2), maxResults: 10 });
+  const ids = (r.items || []).filter((it) => t - Date.parse(it.contentDetails.videoPublishedAt) < 72 * 3600e3)
+    .map((it) => it.contentDetails.videoId);
+  const nuevos = [];
+  if (ids.length) {
+    for (const v of await yt("videos", { part: "snippet,statistics", id: ids.join(",") })) {
+      const pub = Date.parse(v.snippet.publishedAt);
+      const vistas = Number(v.statistics.viewCount || 0);
+      // Si es la primera vez que lo vemos, el punto de partida es la subida con 0 vistas.
+      const e = (estado.seguimiento[v.id] ||= { canal: nombre, titulo: v.snippet.title, publicado: v.snippet.publishedAt, ult: { t: pub, v: 0 } });
+      e.titulo = v.snippet.title;
+      for (const H of HITOS) {
+        const meta = pub + H * 3600e3;
+        if (e["h" + H] !== undefined || t < meta) continue;
+        if (t - e.ult.t > MAX_HUECO || e.ult.t > meta) { e["h" + H] = null; continue; }
+        e["h" + H] = Math.round(e.ult.v + (vistas - e.ult.v) * (meta - e.ult.t) / Math.max(1, t - e.ult.t));
+        nuevos.push({ titulo: e.titulo, publicado: e.publicado, horas: H, vistas: e["h" + H] });
+      }
+      e.ult = { t, v: vistas };
+    }
+  }
+  // Los videos que ya cumplieron 48 h pasan al historial.
+  for (const [id, e] of Object.entries(estado.seguimiento)) {
+    if (t - Date.parse(e.publicado) < 50 * 3600e3) continue;
+    if (e.canal === nombre && !estado.historial.some((x) => x.id === id))
+      estado.historial.push({ id, canal: e.canal, titulo: e.titulo, publicado: e.publicado, h24: e.h24 ?? null, h48: e.h48 ?? null });
+    if (e.canal === nombre) delete estado.seguimiento[id];
+  }
+  return nuevos;
+}
+
+// Promedio de vistas a las 48 h por franja horaria (cuando ya hay suficientes datos).
+function mejoresFranjas(historial, nombre) {
+  const datos = historial.filter((x) => x.canal === nombre && typeof x.h48 === "number");
+  if (datos.length < 6) return { total: datos.length, franjas: [] };
+  const g = {};
+  for (const x of datos) (g[franjaDe(x.publicado)] ||= []).push(x.h48);
+  const franjas = Object.entries(g).map(([f, v]) => [f, Math.round(v.reduce((a, b) => a + b, 0) / v.length), v.length])
+    .sort((a, b) => b[1] - a[1]);
+  return { total: datos.length, franjas };
+}
+
 async function obtenerYouTube(conDetalle) {
   const estado = leerEstado();
   estado.ultimo ||= {}; estado.dia ||= {};
@@ -254,6 +311,10 @@ async function obtenerYouTube(conDetalle) {
       };
       if (!process.env.SOLO_PRUEBA_DETALLE) estado.dia[c.id] = ahora;
     }
+    try {
+      canal.hitos = await seguirVideos(c.id, p.nombre, estado, Date.now());
+      if (conDetalle) canal.franjas = mejoresFranjas(estado.historial, p.nombre);
+    } catch (e) { console.error("No se pudo seguir los videos nuevos:", e.message); }
     estado.ultimo[c.id] = ahora;
     canales.push(canal);
   }
@@ -322,6 +383,12 @@ function armarMensaje(d, fecha) {
         l.push(`     🎬 ${barra(c.meta.videos90, 3)} ${c.meta.videos90}/3 videos en 90 días`);
         l.push(`     📱 ${barra(c.meta.vistasShorts90, 3e6)} ${corto(c.meta.vistasShorts90)}/3 M vistas de Shorts (aprox.)`);
       }
+      for (const h of c.hitos || [])
+        l.push(`     ⏱️ <b>${esc(h.titulo)}</b> cumplió ${h.horas} h: ${num(h.vistas)} vistas · subido ${fechaCorta(h.publicado)}`);
+      if (c.franjas?.franjas.length) {
+        l.push(`     🕐 <b>Mejor hora para subir</b> (promedio de vistas a las 48 h, ${c.franjas.total} videos)`);
+        for (const [f, prom, n] of c.franjas.franjas) l.push(`        ${esc(f)}: ${num(prom)} vistas (${plural(n, "video", "videos")})`);
+      } else if (c.franjas) l.push(`     🕐 <i>Midiendo vistas a las 48 h: ${c.franjas.total} de 6 videos para comparar horarios.</i>`);
       for (const [t, v, f] of c.recientes) l.push(`     🆕 ${esc(t)} — ${num(v)} vistas` + (f ? ` · ${fechaCorta(f)}` : ""));
     }
   }
@@ -359,8 +426,12 @@ if (PRUEBA) {
     ayer: { visitas: 31, personas: 25, paises: [["Colombia", 20], ["México", 4]], fuentes: [["WhatsApp", 14], ["Facebook", 8], ["Directo", 5]] },
     youtube: [
       { nombre: "Cesarito", subs: 48, meta: { videos90: 3, vistasShorts90: 10400 }, vistas: 45600, dSubs: 2, dVistas: 320, d24Subs: 10, d24Vistas: 2140,
+        hitos: [{ titulo: "Primera novena", horas: 24, vistas: 812, publicado: "2026-12-16T12:00:00Z" }],
+        franjas: { total: 9, franjas: [["6–11 a. m.", 1340, 4], ["2–5 p. m.", 980, 2], ["11 a. m.–2 p. m.", 310, 3]] },
         recientes: [["Cesarito y el tamal de diciembre", 1200, "2026-12-15T23:30:00Z"], ["Descuidos: la olla", 860, "2026-12-14T17:05:00Z"], ["Liz y la novena", 410, "2026-12-12T01:00:00Z"]] },
       { nombre: "Solo Max", subs: 85, meta: { videos90: 5, vistasShorts90: 2300 }, vistas: 3100, dSubs: 0, dVistas: 45, d24Subs: 1, d24Vistas: 210,
+        hitos: [{ titulo: "Hold On!", horas: 48, vistas: 1120, publicado: "2026-12-16T23:00:00Z" }],
+        franjas: { total: 2, franjas: [] },
         recientes: [["Max and the snowman", 140, "2026-12-16T14:00:00Z"]] },
     ],
   };
